@@ -21,3 +21,36 @@ what broke:
 what I decided and why:
 
 
+Day 02:
+
+what I learned: 
+1. ran the chunk_check.py to test what chunking means ad what it does. you cannot embed an 80 page PDF as one vector. the meaning gets blurred, and the prompt becomes big (expensive). So you split into chunks. 
+
+2. Too big chunks result in vague meanings when embedded.
+
+3. Too small chunk size lose context
+
+4. reason for overlap is that overlap repeats a little text between neighbors so a sentence cut at a boundary still has context
+
+5. ran python -m src.init_db
+
+    (base) kavinranawella@Kavins-MacBook-Pro RegBot % docker exec -it regbot-db psql -U postgres -c '\d chunks'
+                                    Table "public.chunks"
+    Column    |     Type     | Collation | Nullable |              Default               
+    -------------+--------------+-----------+----------+------------------------------------
+    id          | bigint       |           | not null | nextval('chunks_id_seq'::regclass)
+    doc_name    | text         |           | not null | 
+    location    | text         |           |          | 
+    chunk_index | integer      |           | not null | 
+    content     | text         |           | not null | 
+    config_tag  | text         |           | not null | 
+    embedding   | vector(1536) |           | not null | 
+    Indexes:
+        "chunks_pkey" PRIMARY KEY, btree (id)
+        "chunks_config_idx" btree (config_tag)
+
+what broke:
+
+what I decided and why:
+
+
