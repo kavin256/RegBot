@@ -13,4 +13,4 @@ for q in questions:
     print('\nQ:', q)
     for r in retrieve(q, k=3):
         print(f"  score={r['score']:.3f}  {r['doc']} {r['location']}  chunk {r['id']}")
-        print('     ', r['content'][:1250].replace('\n', ' '), '...')
+        print('     ', r['content'][:125].replace('\n', ' '), '...')

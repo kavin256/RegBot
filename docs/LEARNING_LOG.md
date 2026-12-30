@@ -211,3 +211,22 @@ what I learned:
 
 1. because of the early refusal using the min_score, for questions that are not relevant, the ai usage is non-existent.
 
+Day 6:
+
+What I learned:
+
+1. gold_snippet appears in the text that pypdf extracts (line breaks differ from what you see in a PDF viewer).
+
+Day 7: Retrieval metrics
+
+What I learned:
+
+1. Measure retrieval separately from generation.
+    If retrieval misses, the LLM can’t answer correctly.
+    If retrieval hits but the answer is wrong, the prompt or model is the problem.
+    Splitting them tells you where to fix.
+
+2. Two important measurements: 
+    a. Hit rate@k: the share of questions where at least one of the top-k chunks contains the gold snippet.
+    b. MRR (mean reciprocal rank): the average of 1 divided by the rank of the first correct chunk (1, 0.5, 0.33, and so on). It rewards putting the right chunk first.
+
