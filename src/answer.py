@@ -42,12 +42,20 @@ def build_context(chunks):
 def parse_json(text):
     """Pull the JSON object out of the model's reply.
 
-    The model is asked for JSON only, but it sometimes adds prose or code fences.
-    Taking everything from the first '{' to the last '}' tolerates that.
+    The model is asked for JSON only, but it sometimes adds prose, code fences,
+    or even a second corrected JSON object after rethinking out loud. Decoding
+    only the first complete object starting at the first '{' tolerates all of
+    that, ignoring whatever trailing text follows it.
     Raises ValueError if no valid JSON object is found.
     """
-    start, end = text.find('{'), text.rfind('}')
-    return json.loads(text[start:end + 1])
+    start = text.find('{')
+    if start == -1:
+        raise ValueError('no complete JSON object in reply: ' + text[:80])
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(text, start)
+    except json.JSONDecodeError as e:
+        raise ValueError('no complete JSON object in reply: ' + text[:80]) from e
+    return obj
 
 
 def answer(question, k=4, tag='c1000_o150'):
@@ -93,7 +101,16 @@ def answer(question, k=4, tag='c1000_o150'):
 
     # Step 4, guardrail (c): check the model's output before trusting it.
     try:
-        data = parse_json(msg.content[0].text)
+        # Extract the actual text response, ignoring thinking blocks.
+        text = next(
+            (block.text for block in msg.content if block.type == 'text'),
+            None
+        )
+        if not text:
+            raise ValueError('Anthropic returned no text response')
+        data = parse_json(text)
+
+
         # Keep only citations that are integers pointing at a source we actually sent.
         # This drops invented numbers like [7] when only four sources were provided.
         cites = [c for c in data['citations']

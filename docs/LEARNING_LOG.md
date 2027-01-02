@@ -34,7 +34,7 @@ what I learned:
 
 5. ran python -m src.init_db
 
-    (base) kavinranawella@Kavins-MacBook-Pro RegBot % docker exec -it regbot-db psql -U postgres -c '\d chunks'
+6. docker exec -it regbot-db psql -U postgres -c '\d chunks'
                                     Table "public.chunks"
     Column    |     Type     | Collation | Nullable |              Default               
     -------------+--------------+-----------+----------+------------------------------------
@@ -230,3 +230,81 @@ What I learned:
     a. Hit rate@k: the share of questions where at least one of the top-k chunks contains the gold snippet.
     b. MRR (mean reciprocal rank): the average of 1 divided by the rank of the first correct chunk (1, 0.5, 0.33, and so on). It rewards putting the right chunk first.
 
+Day 7: Answer metrics
+
+What I learned:
+
+1. ran "python -m eval.run_answer_eval";
+
+    JUDGE ERROR: No text response returned
+    WRONG q02 The sources set a minimum capital requirement of AED 1,000,000 for an Open Finance Provider to be granted a licence (Article 6). They do not set a separate minimum for paid-up capital alone. The requirement is measured against aggregate capital funds, which consist of paid-up capital, reserves (excluding revaluation reserves) and retained earnings, less deductions such as accumulated losses and goodwill. The provider must keep these funds at or above the minimum at all times. The Central Bank may also impose additional capital requirements at its discretion, based on the risk, size and complexity of the provider's activities.
+    JUDGE ERROR: No text response returned
+    WRONG q03 An Open Finance Provider must retain the records listed in Article 13 (user consent, User Data received from Data Holders, Transactions initiated on User instruction, and evidence of destruction of User Data) for at least five (5) years from the date each record was created. The retention rule is subject to the words "unless otherwise" at the end of the excerpt, but the excerpt is cut off, so the exceptions are not shown in the provided text. The records must also be kept securely, in a durable medium, and be available to the Central Bank promptly on request.
+    FALSE REFUSAL q05
+    FALSE REFUSAL q07
+    JUDGE PARSE ERROR: Expecting value: line 1 column 1 (char 0)
+    JUDGE RESPONSE: {"correct": true, "reason": "The candidate states the key facts in the reference: external vulnerability scans must occur at least once every three months (quarterly), and they must be performed by a PCI Approved Scanning Vendor. The extra detail about passing criteria (no CVS
+    WRONG q10 External vulnerability scanning must be performed at least once every three months (quarterly) by a PCI Approved Scanning Vendor (ASV). To receive a passing result, the external scan report must not include any vulnerability with a CVSS base score of 4.0 or higher, or any vulnerability indicating features or configurations that violate PCI DSS.
+    JUDGE ERROR: No text response returned
+    WRONG q11 Under PCI DSS Requirement 8, a unique ID must be assigned to each person with access to system components, so that actions on critical data and systems can be traced to known and authorized users. Unless a requirement states otherwise, this applies to all accounts, including point-of-sale accounts, accounts with administrative capabilities, and all accounts used to view or access payment account data or systems containing those data. It does not apply to accounts used by consumers (cardholders).
+    JUDGE PARSE ERROR: Expecting value: line 1 column 1 (char 0)
+    JUDGE RESPONSE: {"correct": true, "reason": "The candidate states the key fact that a CVSS base score of 4.0 or higher causes an external scan to fail, matching the reference. Its added details (Medium and High ranges, Low passing, and PCI DSS configu
+    WRONG q12 An external vulnerability scan fails if it includes any vulnerability with a CVSS base score of 4.0 or higher (Medium severity 4.0-6.9 and High severity 7.0-10.0 both fail). Only Low severity findings (0.0-3.9) pass. A scan also fails if it shows any feature or configuration that violates PCI DSS.
+    JUDGE PARSE ERROR: Expecting value: line 1 column 1 (char 0)
+    JUDGE RESPONSE: {"correct": true, "reason": "The candidate answers 'No' and concludes that the merchant remains responsible for
+    WRONG q13 No, not automatically. Using a TPSP does not by itself make a merchant compliant. Requirement 12.8 only requires the customer to manage risk from TPSP relationships and monitor the TPSPs' compliance status. It does not require TPSPs to be PCI DSS compliant, so a TPSP does not need to be compliant for the customer to meet 12.8. Where a TPSP provides a service that meets PCI DSS requirements on the customer's behalf, or that may impact the security of the customer's CDE, those requirements are in scope for the customer's assessment. The compliance of that service affects the customer's PCI DSS compliance, and the TPSP must demonstrate it meets the applicable requirements for them to be in place for the customer. The merchant therefore remains responsible for its own compliance, and a TPSP's compliance covers only the services it provides.
+    JUDGE PARSE ERROR: Expecting value: line 1 column 1 (char 0)
+    JUDGE RESPONSE: {"correct": true, "reason
+    WRONG q14 Yes. Under PCI DSS, if an organization stores the Primary Account Number (PAN), it must render it unreadable. The storage table shows that PAN must be rendered unreadable when stored, as defined in Requirement 3.5, and that storage should be kept to a minimum as defined in Requirement 3.2. Source 4 also says it is crucial to render stored PAN unreadable. By contrast, the table shows cardholder name, service code, and expiration date do not have this requirement.
+    JUDGE ERROR: No text response returned
+    WRONG q15 Under Article 97(1) PSD2, a payment service provider must apply strong customer authentication where the payer (a) accesses its payment account online, (b) initiates an electronic payment transaction, or (c) carries out any action through a remote channel which may imply a risk of payment fraud or other abuses. For electronic remote payment transactions, the strong customer authentication must include elements that dynamically link the transaction to a specific amount and a specific payee (Article 97(2)). These requirements also extend to payments initiated through a payment initiation service provider (paragraphs 2 and 3 apply), and paragraphs 1 and 3 apply when information is requested through an account information service provider. Strong customer authentication is defined as authentication based on two or more independent elements from the categories of knowledge, possession and inherence. Exemptions from Article 97(1), (2) and (3) are to be specified in regulatory technical standards developed by the EBA under Article 98.
+    JUDGE PARSE ERROR: Expecting value: line 1 column 1 (char 0)
+    JUDGE RESPONSE: {"correct": true, "reason": "The candidate states the key fact in the reference: strong customer authentication is authentication based on two or more independent elements from the categories of knowledge, possession, and inherence. The additional details (independence, confidentiality of authentication data, Article 97 triggers, dynamic linking, and the EBA's RTS mandate under Article 98) are consistent with PSD
+    WRONG q16 Under PSD2, 'strong customer authentication' is defined as an authentication based on the use of two or more elements categorised as knowledge (something only the user knows), possession (something only the user possesses) and inherence (something the user is). These elements must be independent, so that the breach of one does not compromise the reliability of the others, and the procedure must be designed to protect the confidentiality of the authentication data. Under Article 97, payment service providers must apply it when the payer accesses its payment account online, initiates an electronic payment transaction, or carries out any action through a remote channel that may imply a risk of payment fraud or other abuses. For electronic remote payment transactions, it must include elements that dynamically link the transaction to a specific amount and a specific payee. Article 98 also tasks the EBA with developing regulatory technical standards specifying the requirements for strong customer authentication and the exemptions from it.
+    correct 5/16 false refusals 2 no citations 0
+    correct refusals 5/5
+    avg tokens in/out 1125/166
+    latency avg 1.84s p95 3.64s
+
+Day 8: Fixing the judge and learning how to avoid malformed JSON in the first place
+
+what broke:
+
+1. `python -m eval.run_answer_eval` was throwing JUDGE PARSE ERROR on some questions. Looked at the raw reply and found the judge model sometimes writes a first JSON object, then talks to itself ("Wait, I must reply with a single JSON object..."), then writes a second, corrected JSON object. My `parse_json` in `src/answer.py` took everything from the first `{` to the last `}` in the text, which on these replies grabbed both JSON objects plus the "Wait..." sentence in between — not valid JSON.
+
+what I decided and why:
+
+1. Fixed `parse_json` to decode only the *first* complete JSON object (using `json.JSONDecoder().raw_decode`) and ignore whatever text follows it, instead of spanning first-`{` to last-`}`. That's enough because the judge's first attempt is still syntactically valid JSON on its own (it just has an extra unwanted key sometimes) — I don't need the second "corrected" object at all.
+
+2. Re-ran the eval after the fix: correct 13/13, false refusals 2, judge errors down from 3 to 1 (an unrelated intermittent one — judge reply with no text block at all).
+
+3. Triaged the two false refusals (q05, q07) by reading the `reason` field RegBot returns: `reason: below_threshold` would mean the MIN_SCORE guardrail blocked the call before Claude even saw the sources; `reason: model` means Claude saw the sources and refused anyway. Both came back `reason: model`, so the fault is retrieval not surfacing the right chunk strongly enough — not a prompt or threshold bug. Ties back to the Day 7 retrieval-eval misses (q05 is the "screen scraping" vs "data scraping" vocabulary mismatch; q07 is the ranking miss where the gold chunk sits at rank 5).
+
+4. Before trusting the "13/13 correct" number, ran two cheap checks on the judge itself instead of assuming it's reliable:
+    a. Planted errors — gave the judge an obviously wrong candidate (swapped number) and a correct paraphrase. It correctly failed the wrong one and passed the paraphrase, when it produced parseable JSON. But this also surfaced a *second*, different malformed-JSON pattern: sometimes the model appends a stray, valueless `"..."` key right before the closing brace, which still breaks `json.loads` even with my fix (that's a separate bug from the "two objects" one, still open).
+    b. Spot-checked 10 judged answers by eye. 9/10 I agreed with the judge. The 1 disagreement (q02) wasn't the judge being wrong — it was my own reference answer being sloppy (it conflated "paid-up capital" with "aggregate capital funds", which the source actually distinguishes). Lesson: when the judge disagrees with my gut, check the reference before blaming the judge.
+
+what I learned:
+
+1. An LLM-as-judge has real, known weaknesses, not just "might be wrong sometimes": leniency (can pass vague/partly-wrong answers), verbosity bias (longer answers look more "complete" even when padded), reference dependence (it's only as good as the reference answer I wrote), and non-determinism/format failures (same call can produce different verdicts, and can break its own output format — which is exactly what caused this whole bug).
+
+2. The deeper fix for malformed JSON isn't to ask nicer in the prompt — it's to stop asking the model to format its own reply and instead make the API enforce the shape server-side:
+    a. `output_config.format` with a JSON schema (structured outputs) — the API constrains generation so the response *is* valid JSON matching my schema; no prose wrapper possible, so the "Wait, I must reply with..." self-correction pattern can't happen at all.
+    b. Forced tool use (`tool_choice` + `strict: true`) — same robustness, framed as a tool call instead of a text reply. Useful if the judge should also be able to call a tool before answering.
+    c. Prefilling the assistant turn (starting the reply with `{`) — the old trick for this — no longer works on current-generation Claude models; it returns a 400. Good to know before I waste time trying it.
+
+3. Next step if I want to kill this bug class for good (not just patch around it): switch `is_correct()` (and maybe `answer()`) to use `output_config.format` instead of asking for JSON in the system prompt and parsing it myself. That would let me delete `parse_json` entirely for the judge call.
+
+Day 9: Switched the judge to structured outputs
+
+what I decided and why:
+
+1. Did the thing I wrote down on Day 8 — changed `is_correct()` in `eval/run_answer_eval.py` to pass `output_config={"format": {"type": "json_schema", "schema": JUDGE_SCHEMA}}` (schema is just `{correct: boolean, reason: string}`), instead of asking for JSON in the system prompt and hoping. Dropped the "Reply with a single JSON object..." line from the prompt since the schema enforces that now, and swapped `parse_json(text)` for a plain `json.loads(text)` — no more `raw_decode` workaround needed, because the API guarantees the first text block is valid JSON matching the schema.
+
+what I learned:
+
+1. Ran the planted-error test again (wrong number vs correct paraphrase) and both came back clean on the first try, no retries needed.
+
+2. Ran the full eval: correct 14/14, false refusals 2, **judge errors 0**. Both malformed-JSON patterns from Day 8 (the self-correcting "two objects" one and the "dangling key" one) are gone, not just the one I'd patched — because the fix works at a different layer. `parse_json` was patching the *symptom* (stitching together whatever text came back); `output_config.format` removes the *cause* (the model can no longer produce free-text prose around the JSON at all).
+
+3. Confirms the lesson from Day 8 in practice: when a bug comes from asking the model to self-format, the fix is asking the API to enforce the format, not getting cleverer about parsing whatever the model happens to send back.
