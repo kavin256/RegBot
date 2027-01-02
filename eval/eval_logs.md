@@ -219,3 +219,25 @@ q02 detail: the question asks for the minimum *paid-up* capital. My reference ju
 **Conclusion:** the judge is not lenient on obvious errors (correctly rejects a swapped number, correctly accepts a valid paraphrase) and agreed with my own read on 9 of 10 spot-checked answers. The one disagreement traces to a sloppy reference answer, not a judge mistake — so the fix is to reword q02's reference, not to distrust the judge. Separately, this run surfaced a second, still-open judge format-failure pattern (the dangling `"..."` key) that's distinct from the one already fixed.
 
 Next: reword the q02 reference to distinguish paid-up capital from aggregate capital funds, then rerun q02 through the judge. Separately, decide whether to harden `parse_json` against the dangling-key pattern or just retry the judge call on parse failure during eval runs.
+
+======= Step 11: chunk-size experiment =======
+
+One variable changed at a time — chunk size and overlap — everything else (k=4, same documents, same judge) held fixed. Ingested three configs (`python -m src.ingest 500 75`, `1000 150`, `1500 200`), ran the retrieval eval on each, then ran the full answer eval on the best two by hit rate. Wrote `eval/run_chunk_experiment.py` so this whole sweep (ingest × 3 → retrieval eval × 3 → answer eval on the top 2) is one command (`python -m eval.run_chunk_experiment`) instead of six manual ones — also added `return` values to `evaluate()` in `run_retrieval_eval.py` and `main()` in `run_answer_eval.py` (previously print-only) so the script can pick the top configs and build the summary table itself, without changing what either script prints when run standalone.
+
+Results (k=4):
+
+| Config | Hit rate@4 | MRR | Correct | False refusals | Avg tokens in |
+| --- | --- | --- | --- | --- | --- |
+| 500 / 75 | 0.69 | 0.40 | — (not in top 2) | — | — |
+| 1000 / 150 | 0.75 | 0.45 | 12/13 | 3 | 1125 |
+| 1500 / 200 | 1.00 | 0.72 | 15/16 | 0 | 1551 |
+
+c1500_o200 hits every single answerable question at k=4 (16/16) — including q05, q11, and q13, which missed at every chunk size and every k I'd tried back in the Day 7 retrieval-eval writeup. It also drove false refusals to 0 on the answer eval, where c1000_o150 (my original default) was still misfiring on q05/q07/q13. The cost: ~38% more input tokens per query (1551 vs 1125), since each retrieved chunk is bigger.
+
+My hypothesis for why: q05's miss was a vocabulary mismatch ("screen scraping" vs the source's "data scraping") and q11/q13's misses were "the answer is a sidebar sentence living in a different chunk than the body text it's next to" (both diagnosed back in Day 7/k=6). Bigger chunks with more overlap are more likely to pull the sidebar and the body text into the same chunk, and more likely to contain enough surrounding vocabulary to match on. Smaller chunks (500/75) do the opposite — more, narrower chunks, so a single vocabulary-mismatched or oddly-placed sentence is easier to miss entirely.
+
+Caveat: this eval set has only 16 answerable questions, so each one is a ~6-point swing in hit rate — not a lot of room to separate "real effect" from noise, and I should be skeptical of a jump this clean. The answer-eval numbers move between runs of the *same* config for the same reason PCI stuff moves: the judge and the main LLM call aren't deterministic. I reran c1000_o150 twice (once by hand, once via the new script) and got false_refusals=1 the first time and false_refusals=3 the second, with the extra miss being q13 — a question that passed at k=4 on the retrieval side both times, so the LLM itself chose to refuse once and not the other. That's real evidence for "a 30-question result is a hint, not proof": on a small eval set, a single-digit count can flip from a retrieval hit/miss, a non-deterministic LLM refusal, or judge variance, and I can't tell which from the number alone — I'd want to rerun several times and look at the spread before trusting a specific count, and a bigger eval set before trusting a specific percentage.
+
+Why change only one variable at a time: if I'd swapped chunk size *and* k *and* the judge model in the same run, and hit rate went up, I wouldn't know which change caused it — the three effects are tangled together in one number. Holding everything else fixed means any difference in the result can only be attributed to the one thing I changed.
+
+Next: switch the API's default tag to `c1500_o200` (current default is `c1000_o150` in `src/config.py`/`src/answer.py`), and rerun the full answer eval a few more times at that tag to see how stable the 15/16 and false_refusals=0 actually are before trusting them as the new baseline.

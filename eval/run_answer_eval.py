@@ -171,6 +171,21 @@ def main(tag='c1000_o150', k=4):
         )
     )
 
+    return {
+        'tag': tag,
+        'k': k,
+        'correct': correct,
+        'judged': judged,
+        'false_refusals': false_ref,
+        'judge_errors': judge_err,
+        'correct_refusals': ok_ref,
+        'n_unanswerable': n_unans,
+        'avg_tokens_in': tin / len(qs),
+        'avg_tokens_out': tout / len(qs),
+        'latency_avg_s': sum(lat) / len(lat),
+        'latency_p95_s': lat[int(0.95 * (len(lat) - 1))],
+    }
+
 
 if __name__ == '__main__':
     # Run the evaluation with the default retrieval configuration.

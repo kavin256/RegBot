@@ -48,5 +48,7 @@ def evaluate(tag, k):
     n = len(qs)
     print('{} k={} hit_rate={:.2f} mrr={:.2f}'.format(tag, k, hits / n, rr / n))
 
+    return {'tag': tag, 'k': k, 'hit_rate': hits / n, 'mrr': rr / n}
+
 if __name__ == '__main__':
     evaluate(sys.argv[1], int(sys.argv[2]))

@@ -1,3 +1,5 @@
+RegBot: a RAG Q&A API over three regulatory documents (PSD2, UAE Open Finance, PCI DSS). PDFs get chunked and embedded (OpenAI) into Postgres/pgvector; a question retrieves the top-k matching chunks and Claude answers using only those chunks, with citations, or refuses if the documents don't cover it. An eval harness measures retrieval hit rate/MRR, LLM-judged answer correctness, refusal behavior, cost and latency. This log is 3-5 lines a day on what I learned, what broke, and what I decided and why.
+
 Day 01:
 
 what I learned: 
@@ -19,6 +21,10 @@ what broke:
 1. When I ran the experiments.embed_demo, it gave me 401 for missing API key for openAI. Then when I added the key, it gave me 429 for not having enough credits.
 
 what I decided and why:
+
+1. (Step 0 setup, done Day 1 but never logged) Ran Postgres with pgvector in Docker (`docker run -d --name regbot-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 pgvector/pgvector:pg17`) instead of installing Postgres locally, so the whole DB is one container I can throw away and recreate identically. `.env` holds the three secrets (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL`) and is gitignored along with `.venv/` and `data/raw/` (the PDFs themselves, since the license terms for some of them don't allow redistribution — link to them instead). `src/config.py` reads the secrets once via `python-dotenv`; `src/db.py`'s `get_conn()` calls `register_vector(conn)` so numpy arrays can be passed straight in as `vector` columns.
+
+2. (Step 1, document choice, done Day 1 but never logged) Picked 3 PDFs in `data/raw/`: `psd2.pdf` (EU payment services regulation), `uae_open_finance.pdf` (UAE Central Bank open finance rulebook), and `pci_dss_qrg.pdf` (PCI DSS quick reference guide) — all text-based (not scans) and roughly 20-80 pages. <TODO: write my own reason for choosing these three specifically — the guide's point is that document choice matters more to the eval set (what I can actually ask and verify) than to the code itself, since the same pipeline works on any text PDF.>
 
 
 Day 02:
@@ -49,11 +55,13 @@ what I learned:
         "chunks_pkey" PRIMARY KEY, btree (id)
         "chunks_config_idx" btree (config_tag)
 
-6. ran python -m src.ingest 1000 150
+7. ran python -m src.ingest 1000 150
 
-7. docker exec -it regbot-db psql -U postgres -c 'SELECT doc_name, count(*) FROM chunks GROUP BY 1;'
+8. docker exec -it regbot-db psql -U postgres -c 'SELECT doc_name, count(*) FROM chunks GROUP BY 1;'
 
-8. There's no any vector index yet. Because we are currently handling smaller sizes. Postgres compares the querry to every single vector. A few thousand vectors is instant. But when it becomes more (millions of vectors), it needs indexing to speed up. It trades a little accuracy for speed.
+9. There's no any vector index yet. Because we are currently handling smaller sizes. Postgres compares the querry to every single vector. A few thousand vectors is instant. But when it becomes more (millions of vectors), it needs indexing to speed up. It trades a little accuracy for speed.
+
+10. (Explain it, backfilled) Why store the page and doc name with every chunk: that's what makes citations possible later — `answer.py` prints `(doc, location)` next to each numbered source so the model (and the user) can see exactly which page an answer came from. Without it, an answer would just be text with no way to trace it back to a source.
 
 what broke:
 
@@ -67,6 +75,8 @@ what I learned:
 1. In pgvector, <=> is cosine distance, so similarity is 1 - distance.
 
 2. ran python -m experiments.retrieve_check. 
+
+3. (Explain it, backfilled) top-k just means the k closest chunks by that distance — `retrieve()` does `ORDER BY embedding <=> qvec LIMIT k`, so k is how many candidate sources get handed to the LLM. Bigger k = more chances to include the right chunk, but more tokens (cost) per query.
 
 what I decided and why:
 
@@ -211,6 +221,8 @@ what I learned:
 
 1. because of the early refusal using the min_score, for questions that are not relevant, the ai usage is non-existent.
 
+2. (Explain it, backfilled) Besides the answer text, the response carries `citations` (which numbered sources were actually used), `refused` + `reason` (did it answer, and why not if it didn't — `below_threshold` vs `model`), `top_score` (how confident retrieval was), `sources` (the raw chunks, so I can check the answer against them myself), and `input_tokens`/`output_tokens`/`latency_s` (cost and speed per query). Each field answers a different "how do I know this is trustworthy/cheap/fast" question — the answer text alone can't show any of that.
+
 Day 6:
 
 What I learned:
@@ -230,7 +242,7 @@ What I learned:
     a. Hit rate@k: the share of questions where at least one of the top-k chunks contains the gold snippet.
     b. MRR (mean reciprocal rank): the average of 1 divided by the rank of the first correct chunk (1, 0.5, 0.33, and so on). It rewards putting the right chunk first.
 
-Day 7: Answer metrics
+Day 7 (cont.): Answer metrics
 
 What I learned:
 
@@ -308,3 +320,32 @@ what I learned:
 2. Ran the full eval: correct 14/14, false refusals 2, **judge errors 0**. Both malformed-JSON patterns from Day 8 (the self-correcting "two objects" one and the "dangling key" one) are gone, not just the one I'd patched — because the fix works at a different layer. `parse_json` was patching the *symptom* (stitching together whatever text came back); `output_config.format` removes the *cause* (the model can no longer produce free-text prose around the JSON at all).
 
 3. Confirms the lesson from Day 8 in practice: when a bug comes from asking the model to self-format, the fix is asking the API to enforce the format, not getting cleverer about parsing whatever the model happens to send back.
+
+Day 10: Step 11, the chunk-size experiment
+
+what I learned:
+
+1. The whole point of this step is to change exactly one variable (chunk size / overlap) and hold everything else fixed — k=4, same documents, same judge. `python -m src.ingest <size> <overlap>` deletes old rows for that `config_tag` and re-embeds, so several chunk sizes live side by side in the same `chunks` table and I can switch between them just by changing the `tag` argument.
+
+2. Ran all three configs (500/75, 1000/150, 1500/200) through the retrieval eval at k=4:
+    - 500/75: hit_rate 0.69, mrr 0.40
+    - 1000/150 (my original default): hit_rate 0.75, mrr 0.45
+    - 1500/200: hit_rate **1.00**, mrr **0.72** — every single answerable question hit, including q05, q11, q13, which had missed at every chunk size and every k back in Day 6/7.
+
+2. Ran the answer eval on the best two (1000/150 and 1500/200, since those're the only ones with actual answers to judge): 1500/200 dropped false refusals to 0 (from 1-3, see below) and raised correct answers, at the cost of ~38% more input tokens per query (bigger chunks = more text per source).
+
+3. My hypothesis for why bigger chunks win here: the two failure patterns I'd diagnosed earlier were a vocabulary mismatch (q05: "screen scraping" vs the source's "data scraping") and a sidebar sentence living in a different chunk than the body text next to it (q11, q13). Bigger, more-overlapping chunks are more likely to pull the sidebar and body into the same chunk, and more likely to contain enough surrounding vocabulary to match on.
+
+4. Built `eval/run_chunk_experiment.py` to run the whole sweep (ingest × 3 → retrieval eval × 3 → answer eval on the best 2) as one command instead of typing six. Had to make `evaluate()` and `main()` in the two eval scripts return their numbers instead of only printing them, so the experiment script could pick the top configs and build a summary table — without changing what those scripts print when run standalone.
+
+what broke (sort of):
+
+1. I ran the answer eval for 1000/150 twice — once by hand, once via the new script — and got different answers both times for the exact same config: false_refusals=1 the first time, false_refusals=3 the second, with the extra miss (q13) being a question that *passed* retrieval both times. So the retrieval side was identical and deterministic, but the LLM chose to refuse q13 on one run and not the other.
+
+what I decided and why:
+
+1. This is exactly the "30-question result is a hint, not proof" warning made concrete: on a small eval set a single-digit count can shift from a non-deterministic LLM call, not a real change in the system, and I can't tell the difference from the number alone. Before I trust c1500_o200's 0 false refusals as the new baseline, I should rerun it a few times and look at the spread, not just read the one number.
+
+2. Why one variable at a time: if I'd changed chunk size and k and the judge model together and hit rate went up, I wouldn't know which of the three caused it. Holding everything else fixed means any difference in the result can only be attributed to the thing I actually changed.
+
+3. Haven't switched the API's default tag to c1500_o200 yet — want a few more reruns first to see how stable the numbers are, given what I just found about run-to-run variance.
